@@ -1,16 +1,82 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel ="stylesheet" href = "./styles.css"/>
-    <title>HISTORY</title>
-</head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HISTORY</title>
+<link rel ="stylesheet" href = "./styles.css"/>
+  <style>
+    #shows { max-width: 720px; margin: 2rem auto; padding: 0 1rem; text-align: left; }
+    #shows table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; }
+    #shows td { padding: .5rem .5rem .5rem 0; border-bottom: 1px solid; vertical-align: top; }
+    #shows td:first-child { width: 5rem; white-space: nowrap; }
+  </style>
+ 
 <body>
-    <div class = "main">
-    <h1>COMING SOON</h1>
-    <img src = "https://media2.giphy.com/media/v1.Y2lkPTc5MGI3NjExZXpzNGtlMTdkeHEwNHpsdzc0eXUxc2tzNzJlZmRmaGJnYmV3ZDRkciZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/ujygH8l79xR9m/giphy.gif">
-    <a href="index.html">GO BACK</a>
-    </div>
+  <h2>SHOW HISTORY</h2>
+  <div id="shows">Loading shows...</div>
+  <h2><a href="index.html">GO BACK</a></h2>
+
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script>
+    // CSV file in the same folder as this page, or a published Google Sheet CSV link
+    const SHEET_URL = "./show history test /shows.csv";
+
+    const box = document.getElementById("shows");
+    const fail = () => { box.textContent = "Couldn't load the show list. Try again later."; };
+
+    function render(rows) {
+      // Rows like "2023" set the year for the shows under them
+      let currentYear = 2022;
+      const shows = [];
+      for (const r of rows) {
+        const venue = (r.venue || "").trim();
+        const date = (r.date || "").trim();
+        if (/^20\d\d$/.test(venue) && !date) { currentYear = Number(venue); continue; }
+
+        // Reads 3/17, 3/28/2025, 6/5/25, or the first day of 11/19- 11/24
+        const m = date.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+        if (!m) continue;
+        const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : currentYear;
+        shows.push({ ...r, venue, when: new Date(year, m[1] - 1, m[2]), rawDate: date });
+      }
+      if (!shows.length) return fail();
+      shows.sort((a, b) => b.when - a.when);
+
+      box.textContent = "";
+      let year, table;
+      for (const s of shows) {
+        if (s.when.getFullYear() !== year) {
+          year = s.when.getFullYear();
+          const heading = document.createElement("h2");
+          heading.textContent = year;
+          table = document.createElement("table");
+          box.append(heading, table);
+          const header = table.createTHead().insertRow();
+          for (const title of ["Date", "Venue", "Location", "With", "Notes"]) {
+            const th = document.createElement("th");
+            th.textContent = title;
+            header.append(th);
+          }
+        }
+        const row = (table.tBodies[0] || table.createTBody()).insertRow();
+        const day = s.rawDate.includes("-")
+          ? s.rawDate
+          : s.when.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        for (const value of [day, s.venue, s.location, s.with, s.notes]) {
+          row.insertCell().textContent = (value || "").trim();
+        }
+      }
+    }
+
+    Papa.parse(SHEET_URL, {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: h => h.trim().toLowerCase(),
+      complete: result => render(result.data),
+      error: fail
+    });
+  </script>
 </body>
 </html>
